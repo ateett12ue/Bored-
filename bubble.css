@@ -1,26 +1,40 @@
+/* Floating Bubble - Neumorphic Design */
+
 #bored-bubble {
   position: fixed;
   bottom: 20px;
   right: 20px;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  font-family: ui-monospace, monospace;
-  font-size: 13px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
   z-index: 999999;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  background: #1a1d24;
+  box-shadow: 4px 4px 8px rgba(0, 0, 0, 0.4), -4px -4px 8px rgba(255, 255, 255, 0.05);
+  transition: all 0.1s ease;
 }
 
+#bored-bubble:hover {
+  box-shadow: 4px 4px 10px rgba(0, 0, 0, 0.5), -4px -4px 10px rgba(255, 255, 255, 0.08);
+  transform: translateY(-1px);
+}
+
+#bored-bubble:active {
+  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.5), inset -2px -2px 4px rgba(255, 255, 255, 0.05);
+  transform: translateY(0);
+}
+
+/* Color text by state, not background */
 #bored-bubble[data-mode="focus"] {
-  background: #b91c1c; /* red */
+  color: #ef4444; /* red text */
 }
 
 #bored-bubble[data-mode="break"] {
-  background: #15803d; /* green */
+  color: #22c55e; /* green text */
 }
