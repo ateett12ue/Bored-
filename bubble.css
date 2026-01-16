@@ -1,0 +1,26 @@
+#bored-bubble {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  z-index: 999999;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+
+#bored-bubble[data-mode="focus"] {
+  background: #b91c1c; /* red */
+}
+
+#bored-bubble[data-mode="break"] {
+  background: #15803d; /* green */
+}

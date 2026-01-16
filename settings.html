@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>bored+ - Settings</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="settings-container">
+    <h1>bored+ Settings</h1>
+    
+    <div class="section">
+      <h2>Blocked Sites</h2>
+      <div id="blockedItemsList" class="blocked-items-list"></div>
+      
+      <div class="add-item-section">
+        <h3>Add New Blocked Site</h3>
+        <div class="input-group">
+          <input type="text" id="newItemLabel" placeholder="Label (e.g., Twitter)" class="input">
+          <input type="text" id="newItemPattern" placeholder="URL Pattern (e.g., *://*.twitter.com/*)" class="input">
+          <button id="addItemBtn" class="btn btn-primary">Add</button>
+        </div>
+        <div id="addItemError" class="error-message"></div>
+      </div>
+    </div>
+    
+    <!-- Unblock Duration Modal -->
+    <div id="unblockModal" class="modal" style="display: none;">
+      <div class="modal-content">
+        <h3>Unblock Duration</h3>
+        <p>How long do you want to unblock this site?</p>
+        
+        <div class="duration-options">
+          <button class="btn btn-secondary duration-btn" data-minutes="15">15 minutes</button>
+          <button class="btn btn-secondary duration-btn" data-minutes="30">30 minutes</button>
+          <button class="btn btn-secondary duration-btn" data-minutes="60">1 hour</button>
+          <button class="btn btn-secondary duration-btn" data-minutes="90">1.5 hours</button>
+          <button class="btn btn-secondary duration-btn" data-minutes="120">2 hours</button>
+          <button class="btn btn-secondary duration-btn" id="moreThan2hBtn">More than 2 hours</button>
+        </div>
+        
+        <div id="confessionGate" class="confession-gate" style="display: none;">
+          <p class="confession-instruction">Type the exact text below to unblock for longer:</p>
+          <div class="confession-text" id="confessionText">Hey my name is Ateet and I am a coward who goes back on his words. I am not some high performing indiviual but a losser who can't even stay away from these distractions/</div>
+          <textarea id="confessionInput" class="confession-input" placeholder="Type the text above exactly..." rows="3"></textarea>
+          <div class="input-group">
+            <input type="number" id="customDuration" class="input" placeholder="Duration in minutes" min="121" style="display: none;">
+            <button id="confirmUnblockBtn" class="btn btn-primary" disabled>Confirm Unblock</button>
+            <button id="cancelUnblockBtn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </div>
+        
+        <div class="modal-actions">
+          <button id="closeModalBtn" class="btn btn-secondary">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "bored+",
+  "version": "1.0.0",
+  "description": "Block distracting websites and stay focused with Pomodoro timer",
+  "permissions": [
+    "storage",
+    "alarms",
+    "declarativeNetRequest",
+    "declarativeNetRequestWithHostAccess",
+    "tabs",
+    "notifications"
+  ],
+  "host_permissions": [
+    "*://*.instagram.com/*",
+    "*://instagram.com/*",
+    "*://*.youtube.com/*",
+    "*://youtube.com/*",
+    "*://*.netflix.com/*",
+    "*://netflix.com/*",
+    "*://*.primevideo.com/*",
+    "*://primevideo.com/*",
+    "*://*.hotstar.com/*",
+    "*://hotstar.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "options_page": "settings.html",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "*://*.instagram.com/*",
+        "*://instagram.com/*",
+        "*://*.youtube.com/*",
+        "*://youtube.com/*"
+      ],
+      "js": ["spa-guard.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["<all_urls>"],
+      "js": ["bubble.js"],
+      "css": ["bubble.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["sounds/*.mp3"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
