@@ -1,7 +1,7 @@
 // Background service worker for Focus Extension
 
 // Import additional modules
-importScripts('sounds.js', 'tab-guard.js');
+importScripts('tab-guard.js');
 
 // Default blocked patterns
 const DEFAULT_BLOCKED_ITEMS = [
@@ -10,6 +10,9 @@ const DEFAULT_BLOCKED_ITEMS = [
     label: 'Instagram Reels',
     enabled: true,
     patterns: [
+      '*://*.instagram.com/',
+      '*://instagram.com/',
+      '*://www.instagram.com/',
       '*://*.instagram.com/reels/*',
       '*://*.instagram.com/reel/*',
       '*://*.instagram.com/p/*',
@@ -28,7 +31,8 @@ const DEFAULT_BLOCKED_ITEMS = [
       '*://*.youtube.com/shorts/*',
       '*://youtube.com/shorts/*',
       '*://www.youtube.com/shorts/*',
-      '*://m.youtube.com/shorts/*'
+      '*://m.youtube.com/shorts/*',
+      'www.youtube.com/shorts/*'
     ]
   },
   {
@@ -123,6 +127,19 @@ async function initializeExtension() {
   
   // Apply DNR rules
   await applyBlockRules(blockedItems, unblockWindows);
+  
+  // Check if midnight evaluation is needed
+  await checkMidnightEvaluation();
+  
+  // Schedule midnight alarm
+  await scheduleMidnightAlarm();
+  
+  // Restart focus tracking if pomodoro is running
+  const pomodoroResult = await chrome.storage.local.get(['pomodoro']);
+  const pomodoro = pomodoroResult.pomodoro || {};
+  if (pomodoro.running && pomodoro.mode === 'focus') {
+    await startFocusTracking();
+  }
 }
 
 // Apply DNR rules based on blocked items and unblock windows
@@ -227,11 +244,14 @@ async function restoreUnblockWindows(unblockWindows) {
   await chrome.storage.sync.set({ unblockWindows });
 }
 
-// Handle alarms (unblock expiry)
+// Handle alarms (unblock expiry and midnight evaluation)
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   if (alarm.name.startsWith('reblock:')) {
     const itemId = alarm.name.replace('reblock:', '');
     await reblockItem(itemId);
+  } else if (alarm.name === 'midnightEvaluation') {
+    await evaluateMidnight();
+    await scheduleMidnightAlarm(); // Schedule next midnight
   }
 });
 
@@ -362,6 +382,167 @@ async function toggleItemEnabled(itemId, enabled) {
   return { success: true };
 }
 
+// Focus tracking: increment focus minutes every minute when pomodoro is running in focus mode
+let focusTrackingInterval = null;
+
+async function startFocusTracking() {
+  if (focusTrackingInterval) {
+    clearInterval(focusTrackingInterval);
+  }
+  
+  focusTrackingInterval = setInterval(async () => {
+    const result = await chrome.storage.local.get(['pomodoro']);
+    const pomodoro = result.pomodoro || {};
+    
+    // Only track when running and in focus mode
+    if (pomodoro.running && pomodoro.mode === 'focus') {
+      await incrementFocusMinutes();
+    }
+  }, 60000); // Every minute
+}
+
+async function stopFocusTracking() {
+  if (focusTrackingInterval) {
+    clearInterval(focusTrackingInterval);
+    focusTrackingInterval = null;
+  }
+}
+
+async function incrementFocusMinutes() {
+  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+  const result = await chrome.storage.local.get(['focusLog']);
+  const focusLog = result.focusLog || {};
+  
+  const currentMinutes = focusLog[today] || 0;
+  // Safety: clamp to max 1440 minutes per day (24 hours)
+  if (currentMinutes < 1440) {
+    focusLog[today] = currentMinutes + 1;
+    await chrome.storage.local.set({ focusLog });
+  }
+}
+
+// Get ISO week number (Monday-Sunday week)
+function getISOWeek(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNum = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-${String(weekNum).padStart(2, '0')}`;
+}
+
+// Get start of ISO week (Monday)
+function getWeekStart(date) {
+  const d = new Date(date);
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Adjust when day is Sunday
+  return new Date(d.setDate(diff));
+}
+
+// Evaluate streak and weekly stats at midnight
+async function evaluateMidnight() {
+  const today = new Date();
+  const todayStr = today.toISOString().split('T')[0];
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = yesterday.toISOString().split('T')[0];
+  
+  const result = await chrome.storage.local.get(['focusLog', 'streakMeta', 'weeklyStats']);
+  const focusLog = result.focusLog || {};
+  const streakMeta = result.streakMeta || { currentStreak: 0, lastEvaluatedDate: null };
+  const weeklyStats = result.weeklyStats || {};
+  
+  // Check if we already evaluated for yesterday (prevent double evaluation)
+  if (streakMeta.lastEvaluatedDate === yesterdayStr) {
+    return; // Already evaluated
+  }
+  
+  // Safety check: if lastEvaluatedDate is in the future, something is wrong (system time changed)
+  // Reset to yesterday to prevent manipulation
+  if (streakMeta.lastEvaluatedDate) {
+    const lastEvalDate = new Date(streakMeta.lastEvaluatedDate);
+    if (lastEvalDate > yesterday) {
+      console.warn('[Focus Extension] Detected time manipulation, resetting evaluation');
+      streakMeta.lastEvaluatedDate = null;
+    }
+  }
+  
+  // Evaluate streak
+  const yesterdayMinutes = focusLog[yesterdayStr] || 0;
+  if (yesterdayMinutes >= 120) {
+    streakMeta.currentStreak = (streakMeta.currentStreak || 0) + 1;
+  } else {
+    streakMeta.currentStreak = 0;
+  }
+  streakMeta.lastEvaluatedDate = yesterdayStr;
+  
+  // Evaluate weekly perfect week
+  const weekStart = getWeekStart(yesterday);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  
+  let daysCompleted = 0;
+  for (let d = new Date(weekStart); d <= weekEnd; d.setDate(d.getDate() + 1)) {
+    const dateStr = d.toISOString().split('T')[0];
+    const minutes = focusLog[dateStr] || 0;
+    if (minutes >= 120) {
+      daysCompleted++;
+    }
+  }
+  
+  const weekKey = getISOWeek(yesterday);
+  weeklyStats[weekKey] = {
+    daysCompleted: daysCompleted,
+    perfectWeek: daysCompleted >= 5
+  };
+  
+  await chrome.storage.local.set({ streakMeta, weeklyStats });
+}
+
+// Check if midnight evaluation is needed on startup
+async function checkMidnightEvaluation() {
+  const today = new Date().toISOString().split('T')[0];
+  const result = await chrome.storage.local.get(['streakMeta']);
+  const streakMeta = result.streakMeta || { lastEvaluatedDate: null };
+  
+  // If we haven't evaluated for today or yesterday, run evaluation
+  if (!streakMeta.lastEvaluatedDate) {
+    // First time - evaluate for yesterday if it exists
+    await evaluateMidnight();
+  } else {
+    const lastEvalDate = new Date(streakMeta.lastEvaluatedDate);
+    const todayDate = new Date(today);
+    const daysDiff = Math.floor((todayDate - lastEvalDate) / (1000 * 60 * 60 * 24));
+    
+    // Safety: prevent excessive catch-up (max 7 days to prevent abuse)
+    if (daysDiff > 1 && daysDiff <= 7) {
+      // Catch up: evaluate for each missing day (but only once per day)
+      for (let i = 1; i < daysDiff; i++) {
+        await evaluateMidnight();
+      }
+    } else if (daysDiff === 1) {
+      // Need to evaluate for yesterday
+      await evaluateMidnight();
+    } else if (daysDiff > 7) {
+      // Too many days missed - likely time manipulation, reset streak
+      console.warn('[Focus Extension] Too many days missed, resetting streak');
+      await chrome.storage.local.set({
+        streakMeta: { currentStreak: 0, lastEvaluatedDate: null }
+      });
+      await evaluateMidnight();
+    }
+  }
+}
+
+// Schedule midnight alarm
+async function scheduleMidnightAlarm() {
+  const now = new Date();
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0); // Next midnight
+  
+  chrome.alarms.create('midnightEvaluation', { when: midnight.getTime() });
+}
+
 // Pomodoro functions
 async function startPomodoro(mode, durationMinutes) {
   const endsAt = Date.now() + (durationMinutes * 60 * 1000);
@@ -372,6 +553,13 @@ async function startPomodoro(mode, durationMinutes) {
   };
   
   await chrome.storage.local.set({ pomodoro });
+  
+  // Start focus tracking if in focus mode
+  if (mode === 'focus') {
+    await startFocusTracking();
+    // Also track immediately (first minute)
+    await incrementFocusMinutes();
+  }
   
   // If starting focus, ensure all blocks are active
   if (mode === 'focus') {
@@ -403,6 +591,10 @@ async function pausePomodoro() {
   const pomodoro = result.pomodoro || {};
   pomodoro.running = false;
   await chrome.storage.local.set({ pomodoro });
+  
+  // Stop focus tracking when paused
+  await stopFocusTracking();
+  
   return { success: true };
 }
 
@@ -415,6 +607,10 @@ async function resetPomodoro() {
     running: false
   };
   await chrome.storage.local.set({ pomodoro });
+  
+  // Stop focus tracking when reset
+  await stopFocusTracking();
+  
   return { success: true };
 }
 
@@ -454,6 +650,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             running: false
           };
           sendResponse({ success: true, pomodoro });
+          break;
+        case 'getFocusStats':
+          const todayStr = new Date().toISOString().split('T')[0];
+          const statsResult = await chrome.storage.local.get(['focusLog', 'streakMeta']);
+          const focusLog = statsResult.focusLog || {};
+          const streakMeta = statsResult.streakMeta || { currentStreak: 0, lastEvaluatedDate: null };
+          const todayFocus = focusLog[todayStr] || 0;
+          
+          // Check if streak is pending (today >=120 but day hasn't ended)
+          const isPending = todayFocus >= 120;
+          
+          sendResponse({ 
+            success: true, 
+            todayFocus,
+            streak: streakMeta.currentStreak || 0,
+            isPending
+          });
           break;
         default:
           sendResponse({ success: false, error: 'Unknown action' });

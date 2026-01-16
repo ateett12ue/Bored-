@@ -42,7 +42,20 @@ body {
   letter-spacing: 2px;
   text-transform: uppercase;
   color: #9ca3af;
+  margin-bottom: 12px;
+}
+
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   margin-bottom: 18px;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.stat-item {
+  letter-spacing: 0.5px;
 }
 
 .actions {
@@ -315,4 +328,59 @@ body {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+/* Calendar Styles */
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(14, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.calendar-day {
+  aspect-ratio: 1;
+  border: 1px solid #e9ecef;
+  border-radius: 4px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calendar-day.empty {
+  background: #f8f9fa;
+}
+
+.calendar-day.light {
+  background: #dee2e6;
+}
+
+.calendar-day.solid {
+  background: #2c3e50;
+}
+
+.calendar-day-label {
+  font-size: 11px;
+  color: #666;
+  font-weight: 500;
+}
+
+.calendar-day.solid .calendar-day-label {
+  color: #fff;
+}
+
+/* Weekly Summary Styles */
+.weekly-summary {
+  margin-bottom: 20px;
+}
+
+.week-item {
+  padding: 10px;
+  background: #f8f9fa;
+  border: 1px solid #e9ecef;
+  border-radius: 4px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: #2c3e50;
 }

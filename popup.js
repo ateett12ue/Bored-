@@ -2,9 +2,32 @@
 
 let updateInterval = null;
 
+// Sound functionality (Audio API is available in popup context)
+const startingSound = new Audio(chrome.runtime.getURL('sounds/startingsound.mp3'));
+
+function playStartingSound() {
+  startingSound?.play().catch(() => {});
+}
+
+// Listen for pomodoro state changes to play sounds
+chrome.storage.onChanged.addListener((changes) => {
+  if (!changes.pomodoro) return;
+
+  const oldP = changes.pomodoro.oldValue;
+  const newP = changes.pomodoro.newValue;
+
+  if (!newP) return;
+
+  // Play starting sound when pomodoro starts (both focus and break)
+  if (!oldP?.running && newP.running) {
+    playStartingSound();
+  }
+});
+
 // Initialize popup
 document.addEventListener('DOMContentLoaded', async () => {
   await loadPomodoroState();
+  await loadFocusStats();
   setupEventListeners();
   startUpdateInterval();
 });
@@ -52,18 +75,21 @@ async function startPomodoro(mode) {
   });
   
   await loadPomodoroState();
+  await loadFocusStats();
 }
 
 // Pause pomodoro
 async function pausePomodoro() {
   await chrome.runtime.sendMessage({ action: 'pausePomodoro' });
   await loadPomodoroState();
+  await loadFocusStats();
 }
 
 // Reset pomodoro
 async function resetPomodoro() {
   await chrome.runtime.sendMessage({ action: 'resetPomodoro' });
   await loadPomodoroState();
+  await loadFocusStats();
 }
 
 // Update UI based on pomodoro state
@@ -114,6 +140,32 @@ function updateUI(pomodoro) {
   }
 }
 
+// Load focus stats
+async function loadFocusStats() {
+  const response = await chrome.runtime.sendMessage({ action: 'getFocusStats' });
+  if (response && response.success) {
+    updateFocusStats(response.todayFocus, response.streak, response.isPending);
+  }
+}
+
+// Update focus stats display
+function updateFocusStats(todayFocus, streak, isPending) {
+  const todayFocusEl = document.getElementById('todayFocus');
+  const streakDisplayEl = document.getElementById('streakDisplay');
+  
+  if (todayFocusEl) {
+    todayFocusEl.textContent = `today: ${todayFocus} / 120`;
+  }
+  
+  if (streakDisplayEl) {
+    if (isPending) {
+      streakDisplayEl.textContent = 'streak: pending';
+    } else {
+      streakDisplayEl.textContent = `streak: ${streak} days`;
+    }
+  }
+}
+
 // Start update interval
 function startUpdateInterval() {
   if (updateInterval) {
@@ -122,6 +174,7 @@ function startUpdateInterval() {
   
   updateInterval = setInterval(async () => {
     await loadPomodoroState();
+    await loadFocusStats();
   }, 1000);
 }
 

@@ -7,6 +7,8 @@ let currentUnblockItemId = null;
 // Initialize settings page
 document.addEventListener('DOMContentLoaded', async () => {
   await loadBlockedItems();
+  await loadFocusCalendar();
+  await loadWeeklySummary();
   setupEventListeners();
 });
 
@@ -259,4 +261,119 @@ async function removeBlockedItem(itemId) {
   } else {
     alert('Failed to remove: ' + (response?.error || 'Unknown error'));
   }
+}
+
+// Load and render focus calendar (last 14 days)
+async function loadFocusCalendar() {
+  const result = await chrome.storage.local.get(['focusLog']);
+  const focusLog = result.focusLog || {};
+  
+  const calendarContainer = document.getElementById('focusCalendar');
+  if (!calendarContainer) return;
+  
+  calendarContainer.textContent = ''; // Clear existing
+  
+  // Get last 14 days
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    const dateStr = date.toISOString().split('T')[0];
+    const minutes = focusLog[dateStr] || 0;
+    days.push({ date: date, dateStr: dateStr, minutes: minutes });
+  }
+  
+  // Create calendar grid
+  days.forEach(day => {
+    const daySquare = document.createElement('div');
+    daySquare.className = 'calendar-day';
+    
+    // Determine intensity
+    if (day.minutes === 0) {
+      daySquare.classList.add('empty');
+    } else if (day.minutes < 120) {
+      daySquare.classList.add('light');
+    } else {
+      daySquare.classList.add('solid');
+    }
+    
+    // Add date label (just the day number)
+    const dayLabel = document.createElement('div');
+    dayLabel.className = 'calendar-day-label';
+    dayLabel.textContent = day.date.getDate();
+    daySquare.appendChild(dayLabel);
+    
+    calendarContainer.appendChild(daySquare);
+  });
+}
+
+// Get ISO week number (Monday-Sunday week)
+function getISOWeek(date) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNum = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return `${d.getUTCFullYear()}-${String(weekNum).padStart(2, '0')}`;
+}
+
+// Load and render weekly summary (last 4 weeks)
+async function loadWeeklySummary() {
+  const result = await chrome.storage.local.get(['focusLog', 'weeklyStats']);
+  const focusLog = result.focusLog || {};
+  const weeklyStats = result.weeklyStats || {};
+  
+  const summaryContainer = document.getElementById('weeklySummary');
+  if (!summaryContainer) return;
+  
+  summaryContainer.textContent = ''; // Clear existing
+  
+  // Get last 4 weeks
+  const weeks = [];
+  for (let i = 3; i >= 0; i--) {
+    const date = new Date();
+    date.setDate(date.getDate() - (i * 7));
+    const weekKey = getISOWeek(date);
+    
+    // Calculate days completed for this week if not in stats
+    let weekData = weeklyStats[weekKey];
+    if (!weekData) {
+      // Calculate on the fly - get Monday of the week
+      const weekStart = new Date(date);
+      const dayNum = weekStart.getDay();
+      const diff = weekStart.getDate() - dayNum + (dayNum === 0 ? -6 : 1); // Adjust when day is Sunday
+      weekStart.setDate(diff);
+      weekStart.setHours(0, 0, 0, 0);
+      
+      let daysCompleted = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(weekStart);
+        d.setDate(d.getDate() + i);
+        const dateStr = d.toISOString().split('T')[0];
+        const minutes = focusLog[dateStr] || 0;
+        if (minutes >= 120) {
+          daysCompleted++;
+        }
+      }
+      
+      weekData = {
+        daysCompleted: daysCompleted,
+        perfectWeek: daysCompleted >= 5
+      };
+    }
+    
+    weeks.push({ weekKey: weekKey, data: weekData });
+  }
+  
+  // Render weeks
+  weeks.forEach(week => {
+    const weekDiv = document.createElement('div');
+    weekDiv.className = 'week-item';
+    
+    const weekNum = week.weekKey.split('-')[1];
+    const checkmark = week.data.perfectWeek ? ' ✔' : '';
+    weekDiv.textContent = `Week ${weekNum} — ${week.data.daysCompleted}/5${checkmark}`;
+    
+    summaryContainer.appendChild(weekDiv);
+  });
 }
