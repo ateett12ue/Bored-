@@ -10,18 +10,27 @@
     <div class="title">bored+</div>
 
     <div class="timer" id="timerDisplay">00:00</div>
-    <div class="mode" id="timerMode">idle</div>
+    <div class="mode" id="timerMode"></div>
 
-    <div class="stats">
+    <div class="stats" id="stats">
       <div class="stat-item" id="todayFocus">today: 0 / 120</div>
       <div class="stat-item" id="streakDisplay">streak: 0 days</div>
     </div>
 
+    <div id="timerSettingsIdle" class="timer-settings">
+      <label>Focus duration (min) <input type="number" id="focusMin" class="input-num" min="1" max="999" value="25"></label>
+    </div>
+
+    <div id="timerSettingsRunning" class="timer-settings timer-settings-secondary hidden">
+      <label class="opt"><input type="checkbox" id="soundEnabled" checked> sound</label>
+      <label class="opt">focus sound <select id="whiteNoise"><option value="none">none</option><option value="on">on</option></select></label>
+    </div>
+
     <div class="actions">
-      <button id="startFocusBtn" class="btn primary">focus</button>
-      <button id="startBreakBtn" class="btn subtle">break</button>
-      <button id="pauseBtn" class="btn subtle hidden">pause</button>
-      <button id="resetBtn" class="btn danger">reset</button>
+      <button id="startFocusBtn" class="btn btn-primary">Start Focus</button>
+      <button id="pauseResumeBtn" class="btn subtle hidden">pause</button>
+      <button id="skipBreakBtn" class="btn subtle hidden">skip break</button>
+      <button id="resetBtn" class="btn btn-reset hidden">reset</button>
     </div>
 
     <button id="settingsBtn" class="settings">settings</button>

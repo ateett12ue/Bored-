@@ -4,16 +4,88 @@ const CONFESSION_TEXT = "Hey my name is Ateet and I am a coward who goes back on
 
 let currentUnblockItemId = null;
 
-// Initialize settings page
+function getLocalDateStr(d) {
+  if (!d) d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+const COLLAPSED_KEY = 'settingsUICollapsed';
+const DEFAULT_COLLAPSED = { pomodoro: true, report: true, calendar: true, weeklySummary: true, blockedSites: false };
+
 document.addEventListener('DOMContentLoaded', async () => {
+  await loadCollapsibleState();
+  await loadPomodoroSettings();
   await loadBlockedItems();
   await loadFocusCalendar();
   await loadWeeklySummary();
+  await loadReportSection();
   setupEventListeners();
+  setupCollapsibleSections();
 });
+
+async function loadCollapsibleState() {
+  const r = await chrome.storage.local.get(COLLAPSED_KEY);
+  const state = { ...DEFAULT_COLLAPSED, ...r[COLLAPSED_KEY] };
+  ['pomodoro', 'report', 'calendar', 'weeklySummary', 'blockedSites'].forEach(id => {
+    const el = document.querySelector(`.section.collapsible[data-section="${id}"]`);
+    if (el && state[id]) {
+      el.classList.add('collapsed');
+      const btn = el.querySelector('.section-toggle');
+      if (btn) btn.textContent = '+';
+    }
+  });
+}
+
+function setupCollapsibleSections() {
+  document.querySelectorAll('.section.collapsible .section-toggle').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const section = btn.closest('.section');
+      const id = section?.dataset?.section;
+      if (!id) return;
+      section.classList.toggle('collapsed');
+      const collapsed = section.classList.contains('collapsed');
+      btn.textContent = collapsed ? '+' : '−';
+      const r = await chrome.storage.local.get(COLLAPSED_KEY);
+      const state = { ...DEFAULT_COLLAPSED, ...r[COLLAPSED_KEY] };
+      state[id] = collapsed;
+      await chrome.storage.local.set({ [COLLAPSED_KEY]: state });
+    });
+  });
+}
+
+async function loadPomodoroSettings() {
+  const res = await chrome.runtime.sendMessage({ action: 'getPomodoroState' });
+  const p = (res?.success && res.pomodoro) ? res.pomodoro : {};
+  const f = document.getElementById('settingsFocusMin');
+  const s = document.getElementById('settingsShortMin');
+  const l = document.getElementById('settingsLongMin');
+  const pre = document.getElementById('settingsPreEndMin');
+  const c = document.getElementById('settingsContinuous');
+  if (f) f.value = p.focusMinutes ?? 25;
+  if (s) s.value = p.breakShortMinutes ?? 5;
+  if (l) l.value = p.breakLongMinutes ?? 15;
+  if (pre) pre.value = p.preEndMinutes ?? 1;
+  if (c) c.checked = p.continuousMode !== false;
+}
+
+async function savePomodoroSettings() {
+  const msg = { action: 'updatePomodoroSettings' };
+  const f = parseInt(document.getElementById('settingsFocusMin')?.value, 10);
+  const s = parseInt(document.getElementById('settingsShortMin')?.value, 10);
+  const l = parseInt(document.getElementById('settingsLongMin')?.value, 10);
+  const pre = parseInt(document.getElementById('settingsPreEndMin')?.value, 10);
+  const c = document.getElementById('settingsContinuous')?.checked;
+  if (f >= 1 && f <= 999) msg.focusMinutes = f;
+  if (s >= 1 && s <= 99) msg.breakShortMinutes = s;
+  if (l >= 1 && l <= 99) msg.breakLongMinutes = l;
+  if (!isNaN(pre) && pre >= 0 && pre <= 10) msg.preEndMinutes = pre;
+  if (typeof c === 'boolean') msg.continuousMode = c;
+  await chrome.runtime.sendMessage(msg);
+}
 
 // Setup event listeners
 function setupEventListeners() {
+  document.getElementById('savePomodoroBtn')?.addEventListener('click', () => savePomodoroSettings());
   document.getElementById('addItemBtn').addEventListener('click', addNewItem);
   document.getElementById('closeModalBtn').addEventListener('click', closeModal);
   document.getElementById('cancelUnblockBtn').addEventListener('click', closeModal);
@@ -118,9 +190,9 @@ function renderBlockedItems(blockedItems, unblockWindows) {
     const removeBtn = document.createElement('button');
     removeBtn.textContent = 'Remove';
     removeBtn.className = 'btn btn-danger btn-small';
-    removeBtn.addEventListener('click', () => {
+    removeBtn.addEventListener('click', async () => {
       if (confirm(`Remove "${item.label}" from blocked sites?`)) {
-        removeBlockedItem(item.id);
+        await removeBlockedItem(item.id);
       }
     });
     
@@ -249,6 +321,74 @@ async function addNewItem() {
   }
 }
 
+// Report: total, Gantt, distribution, trend
+async function loadReportSection() {
+  const res = await chrome.runtime.sendMessage({ action: 'getReportData' });
+  if (!res?.success) return;
+  const { totalMinutes, focusSessions, byDayOfWeek, byHour, trendByDate } = res;
+
+  const totalEl = document.getElementById('reportTotal');
+  if (totalEl) {
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    totalEl.innerHTML = `<strong>Total focus time:</strong> ${h}h ${m}m`;
+  }
+
+  const ganttEl = document.getElementById('reportGantt');
+  if (ganttEl) {
+    ganttEl.innerHTML = '<h3>Focus sessions (Gantt)</h3>';
+    const list = focusSessions.slice(-40).reverse();
+    if (list.length === 0) {
+      ganttEl.innerHTML += '<p class="empty-message">No sessions yet.</p>';
+    } else {
+      const ul = document.createElement('ul');
+      ul.className = 'gantt-list';
+      list.forEach(s => {
+        const d = new Date(s.startTs);
+        const ds = getLocalDateStr(d);
+        const t = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+        const li = document.createElement('li');
+        li.className = 'gantt-item';
+        const bar = document.createElement('span');
+        bar.className = 'gantt-bar';
+        bar.style.width = Math.min(200, (s.minutes || 0) * 2) + 'px';
+        li.appendChild(bar);
+        const txt = document.createElement('span');
+        txt.className = 'gantt-label';
+        txt.textContent = ds + ' ' + t + ' — ' + (s.minutes || 0) + 'm';
+        li.appendChild(txt);
+        ul.appendChild(li);
+      });
+      ganttEl.appendChild(ul);
+    }
+  }
+
+  const distEl = document.getElementById('reportDistribution');
+  if (distEl) {
+    const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const maxD = Math.max(1, ...byDayOfWeek);
+    let html = '<h3>By day of week</h3><div class="dist-bars">' +
+      byDayOfWeek.map((v, i) => `<div class="dist-row"><span>${DAYS[i]}</span><div class="dist-bar" style="width:${(v/maxD)*100}%"></div><span>${v}m</span></div>`).join('') +
+      '</div><h3>By hour</h3><div class="dist-bars by-hour">';
+    const maxH = Math.max(1, ...byHour);
+    for (let i = 0; i < 24; i++) {
+      const v = byHour[i] || 0;
+      html += `<div class="dist-row"><span>${i}:00</span><div class="dist-bar" style="width:${(v/maxH)*100}%"></div><span>${v}m</span></div>`;
+    }
+    html += '</div>';
+    distEl.innerHTML = html;
+  }
+
+  const trendEl = document.getElementById('reportTrend');
+  if (trendEl) {
+    const entries = Object.entries(trendByDate || {}).sort((a,b)=>a[0].localeCompare(b[0])).slice(-30);
+    const maxT = Math.max(1, ...entries.map(([,v])=>v));
+    trendEl.innerHTML = '<h3>Trend (last 30 days)</h3><div class="trend-chart">' +
+      entries.map(([d,v]) => `<div class="trend-bar" style="height:${maxT? (v/maxT)*60 : 0}px" title="${d}: ${v}m">${v}</div>`).join('') +
+      '</div><div class="trend-labels">' + entries.map(([d])=>d.slice(5)).join(' ') + '</div>';
+  }
+}
+
 // Remove blocked item
 async function removeBlockedItem(itemId) {
   const response = await chrome.runtime.sendMessage({
@@ -263,46 +403,34 @@ async function removeBlockedItem(itemId) {
   }
 }
 
-// Load and render focus calendar (last 14 days)
+// Load and render focus calendar (last 14 days, local date)
 async function loadFocusCalendar() {
   const result = await chrome.storage.local.get(['focusLog']);
   const focusLog = result.focusLog || {};
-  
   const calendarContainer = document.getElementById('focusCalendar');
   if (!calendarContainer) return;
-  
-  calendarContainer.textContent = ''; // Clear existing
-  
-  // Get last 14 days
+  calendarContainer.textContent = '';
   const days = [];
   for (let i = 13; i >= 0; i--) {
     const date = new Date();
     date.setDate(date.getDate() - i);
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = getLocalDateStr(date);
     const minutes = focusLog[dateStr] || 0;
-    days.push({ date: date, dateStr: dateStr, minutes: minutes });
+    days.push({ date, dateStr, minutes });
   }
   
-  // Create calendar grid
+  const todayStr = getLocalDateStr();
   days.forEach(day => {
     const daySquare = document.createElement('div');
     daySquare.className = 'calendar-day';
-    
-    // Determine intensity
-    if (day.minutes === 0) {
-      daySquare.classList.add('empty');
-    } else if (day.minutes < 120) {
-      daySquare.classList.add('light');
-    } else {
-      daySquare.classList.add('solid');
-    }
-    
-    // Add date label (just the day number)
+    if (day.dateStr === todayStr) daySquare.classList.add('calendar-day-today');
+    if (day.minutes === 0) daySquare.classList.add('empty');
+    else if (day.minutes < 120) daySquare.classList.add('light');
+    else daySquare.classList.add('solid');
     const dayLabel = document.createElement('div');
     dayLabel.className = 'calendar-day-label';
     dayLabel.textContent = day.date.getDate();
     daySquare.appendChild(dayLabel);
-    
     calendarContainer.appendChild(daySquare);
   });
 }
@@ -349,7 +477,7 @@ async function loadWeeklySummary() {
       for (let i = 0; i < 7; i++) {
         const d = new Date(weekStart);
         d.setDate(d.getDate() + i);
-        const dateStr = d.toISOString().split('T')[0];
+        const dateStr = getLocalDateStr(d);
         const minutes = focusLog[dateStr] || 0;
         if (minutes >= 120) {
           daysCompleted++;
