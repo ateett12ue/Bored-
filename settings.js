@@ -21,6 +21,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadReportSection();
   setupEventListeners();
   setupCollapsibleSections();
+  
+  // Listen for storage changes to update UI when unblock windows expire
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'sync' && changes.unblockWindows) {
+      loadBlockedItems();
+    }
+    if (areaName === 'sync' && changes.blockedItems) {
+      loadBlockedItems();
+    }
+  });
+  
+  // Periodic refresh to catch expired unblock windows (in case storage listener doesn't fire)
+  setInterval(() => {
+    loadBlockedItems();
+  }, 5000); // Check every 5 seconds
 });
 
 async function loadCollapsibleState() {
@@ -173,17 +188,37 @@ function renderBlockedItems(blockedItems, unblockWindows) {
     toggle.type = 'checkbox';
     toggle.checked = item.enabled && !isUnblocked;
     toggle.className = 'toggle-switch';
-    toggle.addEventListener('change', () => {
-      if (item.enabled && toggle.checked) {
-        // Already blocked, do nothing
-        return;
-      }
-      if (item.enabled && !toggle.checked) {
-        // Request unblock
+    toggle.addEventListener('change', async () => {
+      // Current state: item.enabled && !isUnblocked means blocked (checked)
+      const wasBlocked = item.enabled && !isUnblocked;
+      
+      if (toggle.checked && !wasBlocked) {
+        // User is checking - wants to block
+        if (isUnblocked) {
+          // Currently unblocked, cancel the unblock window
+          const result = await chrome.storage.sync.get(['unblockWindows']);
+          const unblockWindows = result.unblockWindows || {};
+          delete unblockWindows[item.id];
+          await chrome.storage.sync.set({ unblockWindows });
+          // Cancel the alarm
+          const alarmName = `reblock:${item.id}`;
+          chrome.alarms.clear(alarmName);
+          // Re-apply rules via background script
+          await chrome.runtime.sendMessage({
+            action: 'toggleItemEnabled',
+            itemId: item.id,
+            enabled: true
+          });
+        } else if (!item.enabled) {
+          // Currently disabled, enable it
+          await toggleItemEnabled(item.id, true);
+        }
+        await loadBlockedItems(); // Refresh to update UI
+      } else if (!toggle.checked && wasBlocked) {
+        // User is unchecking - wants to unblock
+        // Revert checkbox until unblock is confirmed
+        toggle.checked = true;
         showUnblockModal(item.id);
-      } else {
-        // Enable blocking
-        toggleItemEnabled(item.id, true);
       }
     });
     
