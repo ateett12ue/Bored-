@@ -24,10 +24,8 @@ function buildSettingsFromDOM() {
   const o = {};
   const focusMin = document.getElementById('focusMin');
   const soundEnabled = document.getElementById('soundEnabled');
-  const whiteNoise = document.getElementById('whiteNoise');
   if (focusMin) o.focusMinutes = parseInt(focusMin.value, 10) || 25;
   if (soundEnabled) o.soundEnabled = soundEnabled.checked;
-  if (whiteNoise && ['none','on'].includes(whiteNoise.value)) o.whiteNoise = whiteNoise.value;
   return o;
 }
 
@@ -52,7 +50,6 @@ function setupEventListeners() {
 
   const focusMin = document.getElementById('focusMin');
   const soundEnabled = document.getElementById('soundEnabled');
-  const whiteNoise = document.getElementById('whiteNoise');
 
   function onFocus() {
     isEditingSettings = true;
@@ -70,26 +67,23 @@ function setupEventListeners() {
     focusMin.addEventListener('blur', onBlur);
     focusMin.addEventListener('input', (e) => { if (draftSettings) draftSettings.focusMinutes = Number(e.target.value); });
   }
-  [soundEnabled, whiteNoise].forEach(el => {
-    if (!el) return;
-    el.addEventListener('change', () => {
+  if (soundEnabled) {
+    soundEnabled.addEventListener('change', () => {
       if (isEditingSettings) return;
       saveSettings(buildSettingsFromDOM()).catch(() => {});
     });
-  });
+  }
 }
 
 async function loadPomodoroState() {
   const res = await chrome.runtime.sendMessage({ action: 'getPomodoroState' });
-  const p = (res && res.success) ? res.pomodoro : { mode: 'idle', endsAt: null, running: false, focusMinutes: 25, soundEnabled: true, whiteNoise: 'none' };
+  const p = (res && res.success) ? res.pomodoro : { mode: 'idle', endsAt: null, running: false, focusMinutes: 25, soundEnabled: true };
   updateUI(p);
   if (isEditingSettings) return;
   const focusMin = document.getElementById('focusMin');
   const soundEnabled = document.getElementById('soundEnabled');
-  const whiteNoise = document.getElementById('whiteNoise');
   if (focusMin) focusMin.value = p.focusMinutes || 25;
   if (soundEnabled) soundEnabled.checked = p.soundEnabled !== false;
-  if (whiteNoise) whiteNoise.value = ['white','pink','brown','on'].includes(p.whiteNoise) ? 'on' : 'none';
   if (focusMin) focusMin.disabled = !!p.running;
 }
 

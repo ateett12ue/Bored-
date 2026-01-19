@@ -554,7 +554,6 @@ async function startPomodoro(mode, durationMinutes, opts = {}) {
     preEndMinutes: prev.preEndMinutes ?? 1,
     continuousMode: prev.continuousMode !== false,
     soundEnabled: prev.soundEnabled !== false,
-    whiteNoise: prev.whiteNoise || 'none'
   };
   // Focus session: push when starting focus
   if (mode === 'focus') {
@@ -647,8 +646,7 @@ async function resetPomodoro() {
     breakLongMinutes: prev.breakLongMinutes ?? 15,
     preEndMinutes: prev.preEndMinutes ?? 1,
     continuousMode: prev.continuousMode !== false,
-    soundEnabled: prev.soundEnabled !== false,
-    whiteNoise: prev.whiteNoise || 'none'
+    soundEnabled: prev.soundEnabled !== false
   };
   await chrome.storage.local.set({ pomodoro });
   chrome.alarms.clear('pomodoroEnd');
@@ -733,7 +731,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           sendResponse({ success: true });
           break;
         case 'updatePomodoroSettings': {
-          const { focusMinutes, breakShortMinutes, breakLongMinutes, preEndMinutes, continuousMode, soundEnabled, whiteNoise } = request;
+          const { focusMinutes, breakShortMinutes, breakLongMinutes, preEndMinutes, continuousMode, soundEnabled } = request;
           const s = await chrome.storage.local.get(['pomodoro']);
           const p = s.pomodoro || {};
           if (typeof focusMinutes === 'number' && focusMinutes >= 1 && focusMinutes <= 999) p.focusMinutes = focusMinutes;
@@ -742,8 +740,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           if (typeof preEndMinutes === 'number' && preEndMinutes >= 0 && preEndMinutes <= 10) p.preEndMinutes = preEndMinutes;
           if (typeof continuousMode === 'boolean') p.continuousMode = continuousMode;
           if (typeof soundEnabled === 'boolean') p.soundEnabled = soundEnabled;
-          if (['none','on'].includes(whiteNoise)) p.whiteNoise = whiteNoise;
-          else if (['white','pink','brown'].includes(whiteNoise)) p.whiteNoise = 'on';
           await chrome.storage.local.set({ pomodoro: p });
           sendResponse({ success: true });
           break;
@@ -754,7 +750,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           const pomodoro = {
             mode: p.mode || 'idle', endsAt: p.endsAt ?? null, running: !!p.running, pausedAt: p.pausedAt,
             focusMinutes: p.focusMinutes ?? 45, breakShortMinutes: p.breakShortMinutes ?? 5, breakLongMinutes: p.breakLongMinutes ?? 15,
-            preEndMinutes: p.preEndMinutes ?? 1, continuousMode: p.continuousMode !== false, soundEnabled: p.soundEnabled !== false, whiteNoise: p.whiteNoise || 'none'
+            preEndMinutes: p.preEndMinutes ?? 1, continuousMode: p.continuousMode !== false, soundEnabled: p.soundEnabled !== false
           };
           sendResponse({ success: true, pomodoro });
           break;

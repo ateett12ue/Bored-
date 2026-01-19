@@ -2,16 +2,11 @@
 let bubble;
 let interval;
 let isContextValid = true;
-let focusSoundAudio = null;
 
 function stopAllBubbleAudio() {
   if (bubble && bubble.warningAudio) {
     try { bubble.warningAudio.pause(); bubble.warningAudio.currentTime = 0; } catch (_) {}
     bubble.warningAudio = null;
-  }
-  if (focusSoundAudio) {
-    try { focusSoundAudio.pause(); focusSoundAudio.currentTime = 0; } catch (_) {}
-    focusSoundAudio = null;
   }
 }
 
@@ -21,25 +16,6 @@ function removeBubble() {
     bubble.remove();
     bubble = null;
   }
-}
-
-function ensureFocusSound(shouldPlay, soundEnabled, whiteNoise) {
-  const on = whiteNoise && whiteNoise !== 'none' && ['white','pink','brown','on'].includes(whiteNoise);
-  if (!shouldPlay || !soundEnabled || !on) {
-    if (focusSoundAudio) { try { focusSoundAudio.pause(); focusSoundAudio.currentTime = 0; } catch (_) {} focusSoundAudio = null; }
-    return;
-  }
-  if (focusSoundAudio) {
-    focusSoundAudio.play().catch(() => {});
-    return;
-  }
-  try {
-    const a = new Audio(chrome.runtime.getURL('sounds/pomodore.mp3'));
-    a.loop = true;
-    a.volume = 0.2;
-    a.play().catch(() => {});
-    focusSoundAudio = a;
-  } catch (_) {}
 }
 
 function createBubble() {
@@ -152,20 +128,12 @@ async function updateBubble() {
     const sec = Math.floor((remaining % 60000) / 1000);
 
     const soundOn = pomodoro.soundEnabled !== false;
-    const whiteNoise = pomodoro.whiteNoise || 'none';
 
-    // When timer has ended: stop ALL audio (15s, focus sound), then play short end sound, vibrate, notify
+    // When timer has ended: stop 15s warning, vibrate, notify (no end sound)
     if (remaining <= 0) {
       stopAllBubbleAudio();
-      if (!bubble.endedSoundPlayedFor || bubble.endedSoundPlayedFor !== pomodoro.endsAt) {
-        bubble.endedSoundPlayedFor = pomodoro.endsAt;
-        if (soundOn && checkContextValid()) {
-          try {
-            const endAudio = new Audio(chrome.runtime.getURL('sounds/pomodore.mp3'));
-            endAudio.volume = 0.6;
-            endAudio.play().catch(() => {});
-          } catch (_) {}
-        }
+      if (!bubble.endedNotifiedFor || bubble.endedNotifiedFor !== pomodoro.endsAt) {
+        bubble.endedNotifiedFor = pomodoro.endsAt;
         if (typeof navigator.vibrate === 'function') navigator.vibrate([200, 100, 200]);
         chrome.runtime.sendMessage({ action: 'onTimerEnded' }).catch(() => {});
       }
@@ -176,10 +144,6 @@ async function updateBubble() {
 
     bubble.textContent = pomodoro.mode === 'break' ? `break · ${min}:${String(sec).padStart(2, '0')}` : `${min}:${String(sec).padStart(2, '0')}`;
     bubble.dataset.mode = pomodoro.mode;
-
-    // Focus sound (pomodore.mp3 on loop): only during focus; stops when timer ends (handled above) or when we call ensureFocusSound(false)
-    const run = !!pomodoro.running;
-    ensureFocusSound(run && pomodoro.mode === 'focus', soundOn, whiteNoise);
 
     // 15s warning: only when 0 < remaining <= 15 and sound on
     if (remaining <= 15000 && !bubble.warned && soundOn) {
